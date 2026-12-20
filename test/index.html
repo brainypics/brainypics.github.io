@@ -132,11 +132,13 @@ main,#tabbar{position:relative;z-index:1}
     var real = window.fetch, f = [["WW","template","Template"],["A","photo","Photo A"],["B","photo","Photo B"],["C","photo","Photo C"],["VID","video","Video"]];
     window.fetch = function(u, o){
       if (!/[?&]e=00000000/.test(String(u))) return real.call(window, u, o);
-      var items = f.map(function(x){
+      var one = function(n){ return {n: n, number: "000" + n, time: 0, items: f.map(function(x){
         var v = x[1] === "video", p = "demo/" + x[0] + (v ? ".mp4" : ".jpg");
-        return {name: "Sample_0001_" + x[0] + (v ? ".mp4" : ".jpg"), id: x[0], n: 1, size: 1, kind: x[1], label: x[2], dl: p, url: p, view: v ? "" : p, thumb: v ? "demo/WW.jpg" : p};
-      });
-      return Promise.resolve({json: function(){ return Promise.resolve({status: 200, gallery: false, look: {title: "Swipe test", date: "", accent: /^[0-9A-F]{6}$/.test(q.get("c") || "") ? "#" + q.get("c") : ""}, session: {n: 1, number: "0001", time: 0, items: items}}); }});
+        return {name: "Sample_000" + n + "_" + x[0] + (v ? ".mp4" : ".jpg"), id: x[0], n: n, size: 1, kind: x[1], label: x[2], dl: p, url: p, view: v ? "" : p, thumb: v ? "demo/WW.jpg" : p};
+      })}; };
+      var out = {status: 200, gallery: true, galleryKey: "demo", look: {title: "Swipe test", date: "", accent: /^[0-9A-F]{6}$/.test(q.get("c") || "") ? "#" + q.get("c") : ""}};
+      if (/a=g&/.test(String(u))) out.sessions = [one(4), one(3), one(2), one(1)]; else out.session = one(1);
+      return Promise.resolve({json: function(){ return Promise.resolve(out); }});
     };
   } else if (!q.get("e")) {
     addEventListener("load", function(){
@@ -514,7 +516,13 @@ function closeSession(){
 function backToGallery(){
   if (usedHistory && history.state && history.state.bpSession) history.back(); else closeSession();
 }
-window.addEventListener("popstate", function(){ if (state.tab === "gallery" && state.gsess !== null) closeSession(); });
+window.addEventListener("popstate", function(e){
+  if (viewPop) { viewPop = false; return; }                  // our own history.back() after the X: already closed
+  if (view.list.length) { hideViewer(); return; }            // Back with a big picture open closes only the picture
+  if (e.state && e.state.bpView) return;                     // the browser's Forward: nothing to reopen
+  if (e.state && state.gsess !== null && e.state.bpSession === state.gsess) return;   // back on the open session
+  if (state.tab === "gallery" && state.gsess !== null) closeSession();
+});
 function goPage(p){
   var pages = Math.max(1, Math.ceil(gallerySessions().length / PER_PAGE));
   if (busy || p < 1 || p > pages || p === state.gpage) return;
@@ -550,6 +558,8 @@ function bindTabs(){
 // 0.17.5 (user 20 Dec): swipe through the files the filter shows, in the page's order; no loop. The list is a copy,
 // so a poll that redraws the page behind never moves the open picture.
 var view = {list: [], i: 0, aim: null};
+// 0.17.5 (user 20 Dec): the phone's Back button closes the big picture first, then the session, then the page
+var viewHistory = false, viewPop = false;
 function slides(){ return $("vstage").children; }
 function stillHtml(it){
   return '<button class="still" aria-label="Play video">' + (it.thumb ? '<img alt=""' + (CLOUD ? ' referrerpolicy="no-referrer"' : '') + ' src="' + esc(it.thumb) + '">' : '') + '<span>' + PLAY_ICON + '</span></button>';
@@ -586,6 +596,8 @@ function goSlide(i){
   $("vstage").scrollTo({left: i * $("vstage").clientWidth, behavior: REDUCE ? "auto" : "smooth"});
 }
 function openViewer(list, i){
+  if (viewPop) return;                       // the last picture is still leaving the history (a few ms)
+  try { history.pushState({bpView: 1}, ""); viewHistory = true; } catch(e) { viewHistory = false; }
   view = {list: list, i: i, aim: null};
   var st = $("vstage");
   st.innerHTML = list.map(function(){ return '<div class="slide"></div>'; }).join("");
@@ -596,7 +608,13 @@ function openViewer(list, i){
   showSlide(i);
   st.scrollLeft = i * st.clientWidth;
 }
-function closeViewer(){ $("viewer").classList.remove("open", "playing"); $("vstage").innerHTML = ""; view = {list: [], i: 0, aim: null}; document.body.style.overflow = ""; }
+function hideViewer(){ $("viewer").classList.remove("open", "playing"); $("vstage").innerHTML = ""; view = {list: [], i: 0, aim: null}; document.body.style.overflow = ""; }
+function closeViewer(){
+  if (!view.list.length) return;
+  var mine = viewHistory && history.state && history.state.bpView;
+  hideViewer();
+  if (mine) { viewPop = true; setTimeout(function(){ viewPop = false; }, 600); history.back(); }
+}
 $("vstage").addEventListener("scroll", function(){
   var w = this.clientWidth;
   if (!w || !view.list.length) return;
