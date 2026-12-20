@@ -12,7 +12,7 @@
      marker set; the page then reads config.json (the Apps Script link) and the link's ?e=&n=&k=. -->
 <style>
 :root{
-  --accent:#1A1814; --on-accent:#FFFFFF; --bg:#FBF8F3; --card:#FFFFFF; --text:#2A2118; --muted:#7A6E62;
+  --accent:#1A1814; --on-accent:#FFFFFF; --vbtn:#FFFFFF; --on-vbtn:#1A1814; --bg:#FBF8F3; --card:#FFFFFF; --text:#2A2118; --muted:#7A6E62;
   --soft:#EFE8DC; --chip-border:#E6DCCB; --shadow:0 2px 10px rgba(60,40,20,.10);
   --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans","Noto Sans Thai",Inter,system-ui,sans-serif;
   --serif:Georgia,"Times New Roman","Noto Serif","Noto Serif Thai",serif;
@@ -85,7 +85,7 @@ main,#tabbar{position:relative;z-index:1}
 .viewer.single .arrow,.viewer.single .vcount{display:none}
 .viewer .close{position:absolute;top:max(10px,env(safe-area-inset-top));right:12px;width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.14);color:#fff;font-size:26px;line-height:44px;cursor:pointer}
 .viewer .vlabel{position:absolute;top:max(18px,env(safe-area-inset-top));left:18px;color:#fff;font-weight:600}
-.viewer .big{flex:1;min-width:0;text-align:center;text-decoration:none;background:var(--accent);color:var(--on-accent);font:700 18px var(--sans);padding:15px;border-radius:18px}
+.viewer .big{flex:1;min-width:0;text-align:center;text-decoration:none;background:var(--vbtn);color:var(--on-vbtn);font:700 18px var(--sans);padding:15px;border-radius:18px}
 .viewer .hint{color:#d9cfc2;font-size:13px;margin-top:10px;text-align:center}
 .foot{position:relative;z-index:1;text-align:center;color:var(--muted);font-size:13px;margin:26px 0 0}
 /* 0.17.3 Event gallery: one tile per session (cover = photo A), 40 per page, pager top + bottom, zoom into a session */
@@ -136,14 +136,15 @@ main,#tabbar{position:relative;z-index:1}
         var v = x[1] === "video", p = "demo/" + x[0] + (v ? ".mp4" : ".jpg");
         return {name: "Sample_0001_" + x[0] + (v ? ".mp4" : ".jpg"), id: x[0], n: 1, size: 1, kind: x[1], label: x[2], dl: p, url: p, view: v ? "" : p, thumb: v ? "demo/WW.jpg" : p};
       });
-      return Promise.resolve({json: function(){ return Promise.resolve({status: 200, gallery: false, look: {title: "Swipe test", date: ""}, session: {n: 1, number: "0001", time: 0, items: items}}); }});
+      return Promise.resolve({json: function(){ return Promise.resolve({status: 200, gallery: false, look: {title: "Swipe test", date: "", accent: /^[0-9A-F]{6}$/.test(q.get("c") || "") ? "#" + q.get("c") : ""}, session: {n: 1, number: "0001", time: 0, items: items}}); }});
     };
   } else if (!q.get("e")) {
     addEventListener("load", function(){
       document.getElementById("main").innerHTML = '<div class="card"><h2>Swipe test</h2><p>Paste a guest link from booth 1</p>' +
         '<input id="tl" inputmode="url" autocomplete="off" aria-label="Guest link" style="width:100%;margin:14px 0 10px;padding:13px;font-size:16px;border-radius:12px;border:1.5px solid var(--chip-border)">' +
         '<button id="tb" class="chip" aria-pressed="true" style="font-size:16px;padding:12px 22px">Open</button><p id="te" style="margin-top:10px"></p></div>' +
-        '<div class="card"><p><a style="color:inherit;font-weight:600" href="?e=00000000&n=1&k=demo">Or try it with sample pictures</a></p></div>';
+        '<div class="card"><p><a style="color:inherit;font-weight:600" href="?e=00000000&n=1&k=demo">Or try it with sample pictures</a></p><p style="margin-top:12px">Sample pictures with an accent colour</p><div style="display:flex;justify-content:center;gap:12px;margin-top:10px">' +
+        ["1F2A44","6D1A36","D9A441","8FA98A","D98C9A"].map(function(c){ return '<a aria-label="Accent ' + c + '" href="?e=00000000&n=1&k=demo&c=' + c + '" style="width:44px;height:44px;border-radius:50%;background:#' + c + '"></a>'; }).join("") + '</div></div>';
       document.getElementById("tb").onclick = function(){
         var v = document.getElementById("tl").value.trim(), m = /^https:\/\/brainypics\.github\.io\/(?:test\/)?(?:index\.html)?\?(.+)$/.exec(v);
         if (m) location.search = "?" + m[1].split("#")[0];
@@ -177,6 +178,17 @@ function esc(t){ return String(t == null ? "" : t).replace(/[&<>"']/g, function(
 function hexRgb(h){ var n = parseInt(h.slice(1), 16); return [(n>>16)&255, (n>>8)&255, n&255]; }
 function mix(a, b, t){ return "rgb(" + a.map(function(v,i){ return Math.round(v*(1-t) + b[i]*t); }).join(",") + ")"; }
 
+function light(c){ var v = c.map(function(x){ x /= 255; return x <= 0.03928 ? x/12.92 : Math.pow((x+0.055)/1.055, 2.4); }); return 0.2126*v[0] + 0.7152*v[1] + 0.0722*v[2]; }
+function contrast(a, b){ var x = light(a), y = light(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+// 0.17.5 (user 20 Dec): Download in the big view sits on a dark background. A clear accent colour = the button;
+// a dark one would disappear there, so the button turns white with its text in the accent colour.
+function viewerButton(c, accent, darkText){
+  if (contrast(c, [29,26,23]) < 3) return ["#FFFFFF", accent];
+  var ink = [26,24,20], white = [255,255,255];
+  if (contrast(c, darkText ? ink : white) < 3) darkText = !darkText;
+  return [accent, darkText ? "#1A1814" : "#FFFFFF"];
+}
+
 function applyLook(look){
   if (!look) return;
   var r = document.documentElement.style;
@@ -185,6 +197,9 @@ function applyLook(look){
     var lum = (0.2126*c[0] + 0.7152*c[1] + 0.0722*c[2]) / 255;
     r.setProperty("--accent", look.accent);
     r.setProperty("--on-accent", lum > 0.62 ? "#1A1814" : "#FFFFFF");
+    var b = viewerButton(c, look.accent, lum > 0.62);
+    r.setProperty("--vbtn", b[0]);
+    r.setProperty("--on-vbtn", b[1]);
     r.setProperty("--bg", mix([255,255,255], c, 0.06));
     r.setProperty("--soft", mix([255,255,255], c, 0.16));
     r.setProperty("--chip-border", mix([255,255,255], c, 0.28));
