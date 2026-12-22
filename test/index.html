@@ -62,6 +62,21 @@ main,#tabbar{position:relative;z-index:1}
 .ph{break-inside:avoid;margin:0 0 10px;border-radius:16px;background:linear-gradient(100deg,var(--soft) 30%,#fff 50%,var(--soft) 70%);background-size:300% 100%;animation:sh 1.6s ease-in-out infinite}
 @keyframes sh{0%{background-position:100% 0}100%{background-position:0 0}}
 .allbtn[hidden]{display:none}
+/* Share: left of Download all, only where Download all shows; round on a phone, a wider pill from 700 px */
+.sharebtn{display:none}
+.can-share .sharebtn{position:fixed;left:max(16px,calc(50% - 304px));bottom:max(14px,env(safe-area-inset-bottom));z-index:6;width:54px;height:54px;padding:0;border:0;border-radius:999px;
+  background:var(--accent);color:var(--on-accent);display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,.22);cursor:pointer}
+.can-share .allbtn{left:calc(50% + 32px);width:min(544px,calc(100% - 96px));height:54px;line-height:54px;padding:0 16px}
+@media (min-width:700px){
+  .can-share .sharebtn{width:88px}
+  .can-share .allbtn{left:calc(50% + 49px);width:min(510px,calc(100% - 130px))}
+}
+.can-share .allbtn[hidden] + .sharebtn{display:none}
+.sharebtn i{display:none;width:24px;height:24px;border-radius:50%;border:3px solid currentColor;border-top-color:transparent;animation:sp 1s linear infinite}
+.sharebtn.wait i{display:block}
+.sharebtn.wait svg{display:none}
+.sharemsg{position:fixed;left:max(16px,calc(50% - 304px));bottom:calc(max(14px,env(safe-area-inset-bottom)) + 64px);z-index:6;max-width:min(320px,calc(100% - 32px));background:#1A1814;color:#fff;font-weight:600;font-size:15px;padding:11px 15px;border-radius:14px;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.sharemsg[hidden],.allbtn[hidden] ~ .sharemsg{display:none}
 .viewer{position:fixed;inset:0;z-index:20;background:rgba(14,11,8,.94);display:none;flex-direction:column;align-items:center;justify-content:center;padding:58px 14px 18px}
 .viewer.open{display:flex}
 /* 0.17.5: the big view is a row of slides (native scroll + snap): swipe left / right, stops at both ends */
@@ -112,6 +127,8 @@ main,#tabbar{position:relative;z-index:1}
   <p class="foot">Photos by Brainy Pics<br>Photobooth service<br>Tel : 0918577082</p>
 </div>
 <a class="allbtn" id="allbtn" hidden></a>
+<button class="sharebtn" id="sharebtn" aria-label="Share all"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3.5M8 7.2l4-4 4 4M8 10.5H6.5A1.5 1.5 0 0 0 5 12v7a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-7a1.5 1.5 0 0 0-1.5-1.5H16"/></svg><i></i></button>
+<div class="sharemsg" id="sharemsg" role="status" hidden></div>
 <div class="viewer" id="viewer" role="dialog" aria-modal="true">
   <div class="vlabel" id="vlabel"></div>
   <div class="vcount" id="vcount"></div>
@@ -124,10 +141,18 @@ main,#tabbar{position:relative;z-index:1}
   </div>
   <div class="hint" id="vhint"></div>
 </div>
-<!-- TRIAL PAGE (swipe in the big view). Guests do not use it; delete the test folder when the trial is over. -->
+<!-- TRIAL PAGE (share button). Guests do not use it; delete the test folder when the trial is over. -->
 <script>
 (function(){
   var q = new URLSearchParams(location.search);
+  // result box at the bottom of the page: which way each file came, its size and time
+  window.bpShareLog = function(x){
+    var b = document.getElementById("slog");
+    if (!b) { b = document.createElement("div"); b.id = "slog"; b.className = "card"; b.style.cssText = "text-align:left;font-size:14px;overflow-wrap:anywhere"; b.innerHTML = "<h2>ผลทดสอบปุ่มแชร์</h2>"; document.querySelector(".foot").before(b); }
+    var p = document.createElement("p"), mb = function(n){ return (n / 1048576).toFixed(2) + " MB"; };
+    p.textContent = (x.ok ? "✓ " : "✕ ") + x.name + " · " + x.how + (x.ok ? " · " + mb(x.size) + (x.listed > 1 ? " (ต้นฉบับ " + mb(x.listed) + ")" : "") + " · " + (x.ms / 1000).toFixed(1) + " s" : "");
+    b.appendChild(p);
+  };
   if (q.get("e") === "00000000") {              // sample pictures, no booth needed
     var real = window.fetch, f = [["WW","template","Template"],["A","photo","Photo A"],["B","photo","Photo B"],["C","photo","Photo C"],["VID","video","Video"]];
     window.fetch = function(u, o){
@@ -136,13 +161,13 @@ main,#tabbar{position:relative;z-index:1}
         var v = x[1] === "video", p = "demo/" + x[0] + (v ? ".mp4" : ".jpg");
         return {name: "Sample_000" + n + "_" + x[0] + (v ? ".mp4" : ".jpg"), id: x[0], n: n, size: 1, kind: x[1], label: x[2], dl: p, url: p, view: v ? "" : p, thumb: v ? "demo/WW.jpg" : p};
       })}; };
-      var out = {status: 200, gallery: true, galleryKey: "demo", look: {title: "Swipe test", date: "", accent: /^[0-9A-F]{6}$/.test(q.get("c") || "") ? "#" + q.get("c") : ""}};
+      var out = {status: 200, gallery: true, galleryKey: "demo", look: {title: "Share test", date: "", accent: /^[0-9A-F]{6}$/.test(q.get("c") || "") ? "#" + q.get("c") : ""}};
       if (/a=g&/.test(String(u))) out.sessions = [one(4), one(3), one(2), one(1)]; else out.session = one(1);
       return Promise.resolve({json: function(){ return Promise.resolve(out); }});
     };
   } else if (!q.get("e")) {
     addEventListener("load", function(){
-      document.getElementById("main").innerHTML = '<div class="card"><h2>Swipe test</h2><p>Paste a guest link from booth 1</p>' +
+      document.getElementById("main").innerHTML = '<div class="card"><h2>Share test</h2><p>Paste a guest link from booth 1</p>' +
         '<input id="tl" inputmode="url" autocomplete="off" aria-label="Guest link" style="width:100%;margin:14px 0 10px;padding:13px;font-size:16px;border-radius:12px;border:1.5px solid var(--chip-border)">' +
         '<button id="tb" class="chip" aria-pressed="true" style="font-size:16px;padding:12px 22px">Open</button><p id="te" style="margin-top:10px"></p></div>' +
         '<div class="card"><p><a style="color:inherit;font-weight:600" href="?e=00000000&n=1&k=demo">Or try it with sample pictures</a></p><p style="margin-top:12px">Sample pictures with an accent colour</p><div style="display:flex;justify-content:center;gap:12px;margin-top:10px">' +
@@ -358,6 +383,81 @@ function draw(){
   a.textContent = "Download all (" + shown.length + ")";
   a.onclick = function(e){ e.preventDefault(); downloadAll(shown.slice()); };
   a.hidden = false;
+}
+
+// ---- Share (user 22 Dec): the shown files, video too, go to the device's own share window (AirDrop, LINE, Save).
+// The files are fetched from Drive first; when none can be fetched, the page link is shared instead.
+// Only on https with a share window: never in Local mode.
+var shareFiles = {}, shareReady = null, sharing = false, shareTimer = 0;
+function shareKey(list){ return list.map(function(it){ return it.id; }).join("|"); }
+function shareSay(t, stay){
+  clearTimeout(shareTimer);
+  $("sharemsg").textContent = t; $("sharemsg").hidden = !t;
+  if (t && !stay) shareTimer = setTimeout(function(){ $("sharemsg").hidden = true; }, 6000);
+}
+function shareSources(it){
+  if (!/^https?:/.test(it.dl)) return [["page", it.dl]];
+  var id = encodeURIComponent(it.id), out = [["original", "https://drive.usercontent.google.com/download?id=" + id + "&export=download&confirm=t"]];
+  if (it.kind !== "video") out.push(["picture", "https://lh3.googleusercontent.com/d/" + id + "=s0"]);
+  return out;
+}
+function shareFetch(it){
+  if (shareFiles[it.id]) return Promise.resolve(shareFiles[it.id]);
+  var src = shareSources(it), t0 = Date.now(), errs = [];
+  function log(ok, how, size){ if (window.bpShareLog) window.bpShareLog({name: it.name, ok: ok, how: how, size: size, ms: Date.now() - t0, listed: it.size}); }
+  function step(i){
+    if (i >= src.length) { log(false, errs.join(" / "), 0); return Promise.resolve(null); }
+    var ac = window.AbortController ? new AbortController() : null, t = setTimeout(function(){ if (ac) ac.abort(); }, 45000);
+    return fetch(src[i][1], {credentials: "omit", referrerPolicy: "no-referrer", signal: ac ? ac.signal : undefined}).then(function(r){
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.blob();
+    }).then(function(b){
+      clearTimeout(t);
+      if (!b.size || /^text\/|json/.test(b.type)) throw new Error("not a file");
+      var f = new File([b], it.name, {type: it.kind === "video" ? "video/mp4" : (/^image\//.test(b.type) ? b.type : "image/jpeg")});
+      shareFiles[it.id] = f; log(true, src[i][0], b.size);
+      return f;
+    }).catch(function(e){ clearTimeout(t); errs.push(src[i][0] + ": " + (e && (e.message || e.name))); return step(i + 1); });
+  }
+  return step(0);
+}
+function shareLink(list){
+  var n = list[0].n, own = BOOT.mode === "s" && n === BOOT.n;
+  var k = own ? BOOT.k : (BOOT.mode === "g" ? BOOT.k : (state.data && state.data.galleryKey) || "");
+  return location.origin + location.pathname + "?e=" + BOOT.eid + (own ? "&n=" + n : "") + "&k=" + encodeURIComponent(k);
+}
+function shareOpen(r){
+  shareSay(r.note);
+  navigator.share(r.data).then(function(){ if (!r.full) shareReady = null; }, function(e){
+    var why = e && e.name;
+    if (window.bpShareLog && why !== "AbortError") window.bpShareLog({name: "share window", ok: false, how: why, size: 0, ms: 0});
+    if (why === "AbortError") { if (!r.full) shareReady = null; return; }                 // closed by the guest
+    if (why === "NotAllowedError" && !r.again) { r.again = true; shareSay("Ready. Tap share again.", true); return; }   // the tap was too long ago
+    if (why === "InvalidStateError") { shareSay("Reload the page, then share again."); return; }
+    if (r.data.files) { shareReady = {key: r.key, data: {title: document.title, url: r.link}, link: r.link, note: "", full: false}; shareSay("Tap again to share the link.", true); return; }
+    shareReady = null; shareSay("Sharing did not work. Use Download.");
+  });
+}
+function shareAll(list){
+  if (sharing || !list.length) return;
+  var key = shareKey(list), link = shareLink(list), done = 0;
+  if (shareReady && shareReady.key === key) { shareOpen(shareReady); return; }
+  sharing = true; $("sharebtn").classList.add("wait");
+  shareSay("Preparing 0 of " + list.length + "…", true);
+  Promise.all(list.map(function(it){ return shareFetch(it).then(function(f){ done++; shareSay("Preparing " + done + " of " + list.length + "…", true); return f; }); })).then(function(got){
+    var files = got.filter(Boolean), miss = list.length - files.length;
+    sharing = false; $("sharebtn").classList.remove("wait");
+    if (shareKey(shown) !== key || $("allbtn").hidden) { shareSay(""); return; }           // the guest moved on
+    var can = false;
+    try { can = files.length > 0 && !!navigator.canShare && navigator.canShare({files: files}); } catch(e){}
+    shareReady = {key: key, link: link, full: can && !miss, data: can ? {files: files} : {title: document.title, url: link},
+                  note: can && miss ? miss + (miss === 1 ? " file is" : " files are") + " not included. Use Download." : ""};
+    shareOpen(shareReady);
+  });
+}
+if (CLOUD && window.isSecureContext && navigator.share) {
+  document.body.classList.add("can-share");
+  $("sharebtn").onclick = function(){ shareAll(shown.slice()); };
 }
 
 var downloading = false;
